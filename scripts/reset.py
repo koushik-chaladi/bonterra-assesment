@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from bonterra.database import initialize, db_path
+from src.database import initialize, db_path
 
 NONPROFITS = [('bridge', 'Community Bridge'), ('harbor', 'Harbor Assistance')]
 STAFF = [
