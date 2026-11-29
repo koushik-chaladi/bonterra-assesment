@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "bonterra-bridge-caseworker": {
+      "command": "python",
+      "args": ["-m", "bonterra.server"],
+      "env": {
+        "MCP_ACTOR_ID": "bridge_case",
+        "BONTERRA_DB": "/ABSOLUTE/PATH/TO/bonterra-assistance/data/bonterra.db",
+        "PYTHONPATH": "/ABSOLUTE/PATH/TO/bonterra-assistance/src"
+      }
+    }
+  }
+}

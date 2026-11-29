@@ -1,0 +1,21 @@
+requirement_id,requirement,implementation,verification
+FR-01,Participant and fund lookup,src/bonterra/service.py::read;src/bonterra/server.py::list_participants/list_funds,tests/test_domain.py::test_tenant_isolation;tests/test_domain.py::test_tenant_bound_signed_cursor
+FR-02,Immutable Pending request; no funding effect,src/bonterra/service.py::_create;src/bonterra/schemas.py::CreateRequest,tests/test_domain.py::test_create_does_not_reserve;tests/test_domain.py::test_invalid_money
+FR-03,Atomic approval and reservation,src/bonterra/service.py::_approve;specs/schema.sql,tests/test_domain.py::test_concurrent_approvals_do_not_overspend;tests/test_domain.py::test_insufficient_funding_unchanged
+FR-04,Pending request rejection,src/bonterra/service.py::_reject,tests/test_domain.py::test_rejected_no_budget_effect
+FR-05,Exactly-once full payment,src/bonterra/service.py::_pay;specs/schema.sql::payments,tests/test_domain.py::test_approve_and_payment_accounting;tests/test_domain.py::test_paid_is_terminal
+FR-06,Read tenant-scoped requests and fund summary,src/bonterra/service.py::read,tests/test_domain.py::test_tenant_isolation;tests/test_domain.py::test_reconciliation_by_request_status
+FR-07,Idempotency replay and key conflict,src/bonterra/service.py::execute,tests/test_domain.py::test_create_idempotent_replay;tests/test_domain.py::test_idempotency_conflict;tests/test_domain.py::test_payment_idempotent_even_after_status_paid
+FR-08,Failed actions leave business state unchanged,src/bonterra/service.py::execute,tests/test_domain.py::test_insufficient_funding_unchanged;tests/test_domain.py::test_invalid_money
+FR-09,Structured validated MCP tools,src/bonterra/server.py;src/bonterra/schemas.py::ToolResponse,tests/test_mcp_e2e.py::test_discover_create_approve_pay_and_summary (UNRUN: sdk unavailable)
+SEC-01,Trusted fixture identities,src/bonterra/auth.py::resolve_actor,tests/test_auth_rate.py::test_identity_required;tests/test_auth_rate.py::test_unknown_identity
+SEC-02,Role checks and nonprofit isolation,src/bonterra/auth.py::authorize;src/bonterra/service.py,tests/test_domain.py::test_role_enforcement;tests/test_domain.py::test_tenant_isolation
+RL-01,Actor tenant and global rate limits,src/bonterra/rate_limit.py;src/bonterra/server.py::invoke,tests/test_auth_rate.py::test_rate_limit_exceeded_actor;tests/test_auth_rate.py::test_global_rate_limit
+RL-02,Atomic multi-process local limiter,src/bonterra/rate_limit.py::allow,tests/test_auth_rate.py::test_rate_limit_concurrent_across_connections
+NFR-01,Integer USD cents,src/bonterra/schemas.py;specs/schema.sql,tests/test_domain.py::test_invalid_money;tests/test_domain.py::test_database_prevents_overdraw_directly
+NFR-02,Persistent explicit reset/seed,scripts/reset.py;src/bonterra/database.py,tests/conftest.py::db
+NFR-03,Concurrent approvals cannot overspend,src/bonterra/service.py::_approve;specs/schema.sql,tests/test_domain.py::test_concurrent_approvals_do_not_overspend
+NFR-04,stdio and dependency pins,src/bonterra/server.py;requirements.txt;README.md,tests/test_mcp_e2e.py (UNRUN: sdk unavailable)
+NFR-05,Production scaling proposal only,specs/ARCHITECTURE.md;docs/SUBMISSION_SUMMARY.md,Design review only (not deployed/load-tested)
+VER-01,Automated failure and security cases,tests/test_domain.py;tests/test_auth_rate.py,33 PASSED in available environment
+VER-02,MCP protocol E2E,scripts/demo_client.py;tests/test_mcp_e2e.py,UNRUN: mcp and langgraph installation unavailable

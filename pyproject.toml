@@ -1,0 +1,10 @@
+[project]
+name = "bonterra-assistance-mcp"
+version = "0.1.0"
+description = "Deterministic LangGraph-based emergency assistance MCP service"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"

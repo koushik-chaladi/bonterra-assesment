@@ -1,0 +1,1117 @@
+{
+  "title": "Bonterra Emergency Assistance Funding MCP tool contracts",
+  "version": "1.0",
+  "transport": "stdio",
+  "identitySource": "trusted server-side MCP_ACTOR_ID only",
+  "currency": "USD integer cents",
+  "resultEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "error": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "ALREADY_PAID",
+                  "FORBIDDEN",
+                  "IDEMPOTENCY_CONFLICT",
+                  "INSUFFICIENT_FUNDS",
+                  "INTERNAL_ERROR",
+                  "INVALID_TRANSITION",
+                  "NOT_FOUND",
+                  "RATE_LIMITED",
+                  "TEMPORARILY_UNAVAILABLE",
+                  "UNAUTHENTICATED",
+                  "VALIDATION_ERROR"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "retry_after_seconds": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "ok",
+      "data",
+      "error"
+    ]
+  },
+  "tools": [
+    {
+      "name": "list_participants",
+      "description": "List participants visible to the current verified nonprofit member.",
+      "allowedRole": "all",
+      "rateGroup": "read",
+      "sideEffects": "none",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": []
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "display_name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "id",
+                "display_name"
+              ]
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "participants",
+          "next_cursor"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR"
+      ]
+    },
+    {
+      "name": "list_funds",
+      "description": "List funding sources and exact available balances belonging to the caller nonprofit.",
+      "allowedRole": "all",
+      "rateGroup": "read",
+      "sideEffects": "none",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": []
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "funds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "allocation_cents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "committed_cents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "paid_cents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "available_cents": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "allocation_cents",
+                "committed_cents",
+                "paid_cents",
+                "available_cents"
+              ]
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "funds",
+          "next_cursor"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR"
+      ]
+    },
+    {
+      "name": "create_request",
+      "description": "Case worker submits a Pending request; creation does not reserve funding. Idempotency key required.",
+      "allowedRole": "case_worker",
+      "rateGroup": "write",
+      "sideEffects": "Create one Pending request and store its committed idempotency response.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "participant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "fund_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "amount_cents": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 128,
+            "pattern": "^[!-~]{16,128}$"
+          }
+        },
+        "required": [
+          "participant_id",
+          "fund_id",
+          "purpose",
+          "amount_cents",
+          "idempotency_key"
+        ]
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "nonprofit_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "participant_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "fund_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "amount_cents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "PAID"
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "id",
+              "nonprofit_id",
+              "participant_id",
+              "fund_id",
+              "purpose",
+              "amount_cents",
+              "status",
+              "created_at"
+            ]
+          }
+        },
+        "required": [
+          "request"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR",
+        "IDEMPOTENCY_CONFLICT"
+      ]
+    },
+    {
+      "name": "approve_request",
+      "description": "Program manager approves Pending request and atomically reserves its full amount.",
+      "allowedRole": "program_manager",
+      "rateGroup": "write",
+      "sideEffects": "Atomically transition to APPROVED and increment committed_cents.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 128,
+            "pattern": "^[!-~]{16,128}$"
+          }
+        },
+        "required": [
+          "request_id",
+          "idempotency_key"
+        ]
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "nonprofit_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "participant_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "fund_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "amount_cents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "PAID"
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "id",
+              "nonprofit_id",
+              "participant_id",
+              "fund_id",
+              "purpose",
+              "amount_cents",
+              "status",
+              "created_at"
+            ]
+          },
+          "fund_summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "allocation_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "committed_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "paid_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "available_cents": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "allocation_cents",
+              "committed_cents",
+              "paid_cents",
+              "available_cents"
+            ]
+          }
+        },
+        "required": [
+          "request",
+          "fund_summary"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR",
+        "IDEMPOTENCY_CONFLICT",
+        "INVALID_TRANSITION",
+        "INSUFFICIENT_FUNDS"
+      ]
+    },
+    {
+      "name": "reject_request",
+      "description": "Program manager rejects Pending request without affecting fund counters.",
+      "allowedRole": "program_manager",
+      "rateGroup": "write",
+      "sideEffects": "Transition Pending to REJECTED; no monetary change.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 128,
+            "pattern": "^[!-~]{16,128}$"
+          }
+        },
+        "required": [
+          "request_id",
+          "idempotency_key"
+        ]
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "nonprofit_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "participant_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "fund_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "amount_cents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "PAID"
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "id",
+              "nonprofit_id",
+              "participant_id",
+              "fund_id",
+              "purpose",
+              "amount_cents",
+              "status",
+              "created_at"
+            ]
+          }
+        },
+        "required": [
+          "request"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR",
+        "IDEMPOTENCY_CONFLICT",
+        "INVALID_TRANSITION"
+      ]
+    },
+    {
+      "name": "record_payment",
+      "description": "Finance staff records exactly one simulated full payment for Approved request.",
+      "allowedRole": "finance_staff",
+      "rateGroup": "write",
+      "sideEffects": "Move committed to paid, insert unique payment, mark Paid atomically.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 128,
+            "pattern": "^[!-~]{16,128}$"
+          }
+        },
+        "required": [
+          "request_id",
+          "idempotency_key"
+        ]
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "payment": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "request_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "amount_cents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "created_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "id",
+              "request_id",
+              "amount_cents",
+              "created_at"
+            ]
+          },
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "nonprofit_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "participant_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "fund_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "amount_cents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "PAID"
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "id",
+              "nonprofit_id",
+              "participant_id",
+              "fund_id",
+              "purpose",
+              "amount_cents",
+              "status",
+              "created_at"
+            ]
+          },
+          "fund_summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "allocation_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "committed_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "paid_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "available_cents": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "allocation_cents",
+              "committed_cents",
+              "paid_cents",
+              "available_cents"
+            ]
+          }
+        },
+        "required": [
+          "payment",
+          "request",
+          "fund_summary"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR",
+        "IDEMPOTENCY_CONFLICT",
+        "INVALID_TRANSITION",
+        "ALREADY_PAID"
+      ]
+    },
+    {
+      "name": "get_request",
+      "description": "Read one request in the current nonprofit without exposing cross-tenant existence.",
+      "allowedRole": "all",
+      "rateGroup": "read",
+      "sideEffects": "none",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "nonprofit_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "participant_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "fund_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "amount_cents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "PAID"
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "id",
+              "nonprofit_id",
+              "participant_id",
+              "fund_id",
+              "purpose",
+              "amount_cents",
+              "status",
+              "created_at"
+            ]
+          }
+        },
+        "required": [
+          "request"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR"
+      ]
+    },
+    {
+      "name": "list_requests",
+      "description": "Filter and page requests visible to current nonprofit only.",
+      "allowedRole": "all",
+      "rateGroup": "read",
+      "sideEffects": "none",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fund_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "participant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "PAID"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": []
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "nonprofit_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "participant_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "fund_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "purpose": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "amount_cents": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9223372036854775807
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "APPROVED",
+                    "REJECTED",
+                    "PAID"
+                  ]
+                },
+                "created_at": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                }
+              },
+              "required": [
+                "id",
+                "nonprofit_id",
+                "participant_id",
+                "fund_id",
+                "purpose",
+                "amount_cents",
+                "status",
+                "created_at"
+              ]
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "requests",
+          "next_cursor"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR"
+      ]
+    },
+    {
+      "name": "get_fund_summary",
+      "description": "Read exact allocation committed paid and available cents for a fund in current nonprofit.",
+      "allowedRole": "all",
+      "rateGroup": "read",
+      "sideEffects": "none",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fund_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "fund_id"
+        ]
+      },
+      "successDataSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fund_summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "allocation_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "committed_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "paid_cents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "available_cents": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "allocation_cents",
+              "committed_cents",
+              "paid_cents",
+              "available_cents"
+            ]
+          }
+        },
+        "required": [
+          "fund_summary"
+        ]
+      },
+      "errorCodes": [
+        "UNAUTHENTICATED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION_ERROR",
+        "RATE_LIMITED",
+        "TEMPORARILY_UNAVAILABLE",
+        "INTERNAL_ERROR"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+flowchart TD
+  Client[MCP client] --> MCP[MCP tool adapter]
+  MCP --> Identity[Resolve trusted fixture identity]
+  Identity --> Limiter[SQLite actor + nonprofit + global limiter]
+  Limiter -->|RATE_LIMITED| Deny[Structured error result]
+  Limiter -->|Allowed read| Read[Read-only tenant-scoped query]
+  Limiter -->|Allowed mutation| Validate[LangGraph: validate command]
+  Validate -->|Invalid| Format[LangGraph: format result]
+  Validate -->|Valid| Auth[LangGraph: authorize role]
+  Auth -->|Forbidden| Format
+  Auth -->|Allowed| Tx[LangGraph: execute_atomic]
+  subgraph SQLite[Single atomic SQLite business transaction]
+    Tx --> Idem[Lookup idempotency key + payload hash]
+    Idem -->|Exact replay| Cache[Return stored response]
+    Idem -->|Different payload| Conflict[Idempotency conflict]
+    Idem -->|New command| State[Validate tenant ownership + request state]
+    State --> Budget[Conditional fund counter update]
+    Budget --> Write[Transition request / insert payment if relevant]
+    Write --> Record[Write successful idempotency response]
+    Record --> Commit[Commit transaction]
+  end
+  Cache --> Format
+  Conflict --> Format
+  Commit --> Format
+  State -->|Business error: rollback| Format
+  Budget -->|Insufficient: rollback| Format
+  Read --> Result[Structured MCP response]
+  Format --> Result
+  Deny --> Result
